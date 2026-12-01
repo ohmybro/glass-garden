@@ -2,6 +2,8 @@
 
 An interactive study of textured glass, green foliage, and shifting light. Inspired by [neilson's reference video](https://x.com/neilsonks/status/2118757539957633115/video/1).
 
+**[Live demo](https://ohmybro.github.io/glass-garden/)** · [GitHub repository](https://github.com/ohmybro/glass-garden)
+
 ![Glass Garden desktop preview](docs/preview.png)
 
 ## Run
@@ -20,7 +22,7 @@ npm run build       # TypeScript check + production bundle in dist/
 npm run preview     # Serve the built app locally
 ```
 
-The generated `dist/` directory can be hosted on a static web server. No API keys, backend, fonts, images, or CDN requests are required. This repository has not been published or deployed.
+The generated `dist/` directory can be hosted on a static web server. No API keys, backend, fonts, images, or CDN requests are required. GitHub Pages automatically deploys changes pushed to `main` using `.github/workflows/pages.yml`. The workflow installs dependencies, checks TypeScript, builds, and publishes only `dist/`. Relative asset paths in `vite.config.ts` support the Pages repository subdirectory and local preview.
 
 ## Interaction
 
