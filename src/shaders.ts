@@ -26,69 +26,132 @@ export const background = /* glsl */ `
     vec4 nearLeaves = texture2D(uNear, p + uView * .055);
     color = mix(color, nearLeaves.rgb * vec3(.80,.92,.68), nearLeaves.a * .92);
     color += vec3(.065,.085,.025) * exp(-length((p - vec2(.40,.25)) * vec2(3.,2.)) * 2.);
-    gl_FragColor = vec4(color, 1.0);
+    // Authored layer distances: distant window, far vines, near leaves.
+    float depth = mix(.95, .72, farLeaves.a * .72);
+    depth = mix(depth, .20, nearLeaves.a * .92);
+    gl_FragColor = vec4(color, depth);
+  }
+`;
+
+/** Static, embossed surface. Rendered only on creation/resize, never animated. */
+export const normalField = /* glsl */ `
+  varying vec2 vUv;
+  uniform float uAspect;
+  vec2 hash(vec2 p) {
+    vec3 p3 = fract(vec3(p.xyx) * vec3(.1031,.1030,.0973));
+    p3 += dot(p3, p3.yzx + 33.33);
+    return fract((p3.xx + p3.yz) * p3.zy);
+  }
+  float noise(vec2 p) {
+    vec2 i = floor(p), f = fract(p), u = f*f*(3.-2.*f);
+    return mix(mix(hash(i).x,hash(i+vec2(1,0)).x,u.x),
+      mix(hash(i+vec2(0,1)).x,hash(i+1.).x,u.x),u.y);
+  }
+  float pebble(vec2 p) {
+    vec2 cell = floor(p), local = fract(p);
+    float distance = 2.;
+    for (int y = -1; y <= 1; y++) {
+      for (int x = -1; x <= 1; x++) {
+        vec2 neighbor = vec2(float(x),float(y));
+        vec2 delta = neighbor + .15 + .7 * hash(cell+neighbor) - local;
+        float candidate = dot(delta,delta);
+        // Polynomial smooth minimum rounds the Voronoi borders.
+        float h = max(.18 - abs(distance-candidate),0.)/.18;
+        distance = min(distance,candidate) - h*h*.045;
+      }
+    }
+    return distance;
+  }
+  float heightAt(vec2 p) {
+    vec2 rotated = mat2(.8,-.6,.6,.8) * p;
+    return pebble(p*138.)*.72 + noise(rotated*285.)*.19 + noise(p*510.)*.09;
+  }
+  void main() {
+    vec2 p = (vUv-.5)*vec2(uAspect,1.);
+    float e = .0007;
+    vec2 slope = vec2(heightAt(p+vec2(e,0.))-heightAt(p-vec2(e,0.)),
+      heightAt(p+vec2(0.,e))-heightAt(p-vec2(0.,e)));
+    vec3 normal = normalize(vec3(-slope*1.25,1.));
+    gl_FragColor = vec4(normal*.5+.5,1.);
+  }
+`;
+
+/** Five bilinear taps approximate a nine-tap separable Gaussian filter. */
+export const blur = /* glsl */ `
+  varying vec2 vUv;
+  uniform sampler2D uSource;
+  uniform vec2 uStep;
+  void main() {
+    vec4 sum = texture2D(uSource,vUv)*.2270270270;
+    sum += texture2D(uSource,vUv+uStep*1.3846153846)*.3162162162;
+    sum += texture2D(uSource,vUv-uStep*1.3846153846)*.3162162162;
+    sum += texture2D(uSource,vUv+uStep*3.2307692308)*.0702702703;
+    sum += texture2D(uSource,vUv-uStep*3.2307692308)*.0702702703;
+    gl_FragColor = sum;
   }
 `;
 
 export const glass = /* glsl */ `
   varying vec2 vUv;
   uniform sampler2D uBackground;
+  uniform sampler2D uBlur1;
+  uniform sampler2D uBlur2;
+  uniform sampler2D uBlur3;
+  uniform sampler2D uNormal;
   uniform vec2 uResolution;
   uniform vec2 uView;
   uniform float uRoughness;
   uniform float uRefraction;
+  const float PI = 3.14159265359;
 
-  vec2 hash22(vec2 p) {
-    vec3 p3 = fract(vec3(p.xyx) * vec3(.1031, .1030, .0973));
-    p3 += dot(p3, p3.yzx + 33.33);
-    return fract((p3.xx + p3.yz) * p3.zy);
+  vec3 sampleGlass(vec2 uv, float level) {
+    uv = clamp(uv,vec2(.002),vec2(.998));
+    // Explicit samplers keep this portable across WebGL drivers.
+    if (level < 1.) return mix(texture2D(uBackground,uv).rgb,texture2D(uBlur1,uv).rgb,level);
+    if (level < 2.) return mix(texture2D(uBlur1,uv).rgb,texture2D(uBlur2,uv).rgb,level-1.);
+    return mix(texture2D(uBlur2,uv).rgb,texture2D(uBlur3,uv).rgb,level-2.);
   }
-  float noise(vec2 p) {
-    vec2 i = floor(p), f = fract(p);
-    vec2 u = f*f*(3.0-2.0*f);
-    return mix(mix(hash22(i).x, hash22(i+vec2(1.,0.)).x,u.x),
-      mix(hash22(i+vec2(0.,1.)).x,hash22(i+1.).x,u.x),u.y);
+  float distributionGGX(float ndh, float roughness) {
+    float a = roughness*roughness;
+    float a2 = a*a;
+    float denominator = ndh*ndh*(a2-1.)+1.;
+    return a2 / max(PI*denominator*denominator,.00001);
   }
-  float heightAt(vec2 p) {
-    return noise(p * 215.) * .58 + noise(p * 390.) * .28 + noise(p * 810.) * .14;
-  }
-  vec3 sampleGarden(vec2 uv) { return texture2D(uBackground, clamp(uv, .002, .998)).rgb; }
   void main() {
     vec2 uv = vUv;
-    float aspect = uResolution.x / uResolution.y;
-    vec2 p = (uv - .5) * vec2(aspect, 1.);
-    float e = .0007;
-    vec2 gradient = vec2(heightAt(p+vec2(e,0.))-heightAt(p-vec2(e,0.)),
-      heightAt(p+vec2(0.,e))-heightAt(p-vec2(0.,e)));
-    vec2 normal = gradient * (1.1 + uRoughness * 1.5);
-    vec2 bend = vec2(noise(p*19.),noise(p*19.+18.)) - .5;
-    vec2 offset = (normal * .014 + bend * .012) * uRefraction;
-    offset.x /= aspect;
-    vec2 refracted = uv + offset;
-    // Fixed-cost disk blur preserves recognizable foliage behind the glass.
-    float radius = .0007 + uRoughness * .012;
-    vec3 color = sampleGarden(refracted) * .20;
-    for (int i = 0; i < 12; i++) {
-      float angle = float(i) * 2.399963;
-      float r = sqrt((float(i)+.5) / 12.0) * radius;
-      color += sampleGarden(refracted + vec2(cos(angle)/aspect,sin(angle))*r) * (.8 / 12.);
-    }
-    vec2 lightPosition = vec2(-.30,.29) + uView * vec2(.31,.17);
-    vec2 lightDelta = p - lightPosition;
-    float broadLight = exp(-dot(lightDelta * vec2(1.5,1.2),lightDelta * vec2(1.5,1.2)) * 5.0);
-    vec2 reflected = lightDelta + normal * .25;
-    float highlight = exp(-dot(reflected * vec2(1.5,1.2),reflected * vec2(1.5,1.2)) * 8.0);
-    float facets = dot(normal, normalize(vec2(-.5,.8)));
-    color += vec3(.70,.72,.66) * highlight * .64;
-    color += vec3(.22,.24,.20) * broadLight * facets;
-    color += facets * .025;
-    // Fine, antialiased wire mesh beneath the irregular glass surface.
-    vec2 gridUv = (p + normal * .0008) * 106.;
-    vec2 line = abs(fract(gridUv - .5) - .5) / max(fwidth(gridUv), vec2(.001));
-    float grid = 1. - smoothstep(.0, .65, min(line.x, line.y));
-    color = mix(color, color * .64 + vec3(.065,.075,.055), grid * .24);
-    float edge = (1.0 - smoothstep(.32,.90,length((uv-.5)*vec2(1.,.85))));
-    color *= .86 + .14 * edge;
-    gl_FragColor = vec4(clamp(color,0.,1.), 1.0);
+    float aspect = uResolution.x/uResolution.y;
+    vec2 metric = vec2(aspect,1.);
+    vec2 p = (uv-.5)*metric;
+    vec3 N = normalize(texture2D(uNormal,uv).rgb*2.-1.);
+    vec2 offset = N.xy * .027 * uRefraction / metric;
+    vec2 refracted = clamp(uv+offset,vec2(.002),vec2(.998));
+    float distance = texture2D(uBackground,refracted).a;
+    float level = clamp(uRoughness*(.4 + 2.9*pow(distance,.72)),0.,3.);
+    // Chromatic separation stays subtle and follows the same surface normal.
+    vec3 transmitted = vec3(sampleGlass(uv+offset*1.025,level).r,
+      sampleGlass(refracted,level).g,sampleGlass(uv+offset*.975,level).b);
+
+    // The embedded mesh lies closer than the foliage, so its bend is smaller.
+    vec2 wirePosition = (p + N.xy*.006*uRefraction + uView*.0015)*106.;
+    vec2 cell = abs(fract(wirePosition-.5)-.5);
+    vec2 aa = max(fwidth(wirePosition),vec2(.001));
+    vec2 wire = 1. - smoothstep(vec2(.025)-aa*.5,vec2(.025)+aa*.5,cell);
+    float mesh = max(wire.x,wire.y);
+    vec3 wireColor = vec3(.12,.17,.11);
+    transmitted = mix(transmitted,wireColor,mesh*.48);
+
+    vec3 V = normalize(vec3(uView*.28,1.5));
+    vec3 L = normalize(vec3(vec2(-.46,.39)+uView*vec2(.30,.16)-p,.85));
+    vec3 H = normalize(L+V);
+    float ndh = clamp(dot(N,H),0.,1.);
+    float ndl = clamp(dot(N,L),0.,1.);
+    float fresnel = .045 + .955*pow(1.-clamp(dot(V,H),0.,1.),5.);
+    float broad = distributionGGX(ndh,.38+uRoughness*.12);
+    float sharp = distributionGGX(ndh,.25+uRoughness*.08);
+    float specular = min((broad*.85+sharp*.15)*fresnel*ndl*1.15,1.0);
+    vec3 color = transmitted*(1.-fresnel) + vec3(.92,.95,.87)*specular;
+    float edge = 1.-smoothstep(.32,.90,length((uv-.5)*vec2(1.,.85)));
+    color *= .86+.14*edge;
+    gl_FragColor = vec4(clamp(color,0.,1.),1.);
   }
 `;

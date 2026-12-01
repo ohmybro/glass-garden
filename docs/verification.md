@@ -30,3 +30,9 @@ Physical-device frame rates and Safari/Firefox behavior have not been measured. 
 - Kept the new repository local, with bootstrap baseline `main @ 3db6489` and development branch `feat/glass-effect`; there is no origin to fetch or rebase against.
 - Used focused browser behavior tests and visual inspection rather than tests duplicating shader mathematics.
 - Completed a separate read-only reviewer pass and addressed all four reported findings. No review findings remain deferred.
+
+## Tutorial-informed update
+
+The Bilibili video review is documented in [wired glass notes](research/2026-12-01-wired-glass.md). After implementing depth-weighted blur levels, cached smooth-Voronoi normals, GGX/Schlick highlights and refracted wire coordinates, the production build and **8/8** browser tests passed. The additional test confirms refraction still affects pixels at zero roughness and resetting restores the identical paused material.
+
+Independent source review caught anisotropic blur caused by downsampling both axes before the vertical pass. The horizontal intermediate now preserves the input height, so each pass reduces only its filtered axis and both kernels use equal source-pixel footprints. Fresnel and GGX cosines are clamped to their valid ranges. Desktop and mobile images were reinspected after these corrections; the README preview was refreshed. Real-GPU performance and cross-browser portability are still unmeasured.

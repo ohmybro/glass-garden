@@ -109,3 +109,20 @@ test('resizes a paused scene and supports touch dragging', async ({ page }) => {
   await client.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await client.detach();
 });
+
+test('refraction works at zero roughness and reset restores a fixed paused material', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toHaveAttribute('data-ready', 'true');
+  const initial = await canvasImage(canvas);
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  await page.getByLabel('Roughness').fill('0');
+  await page.getByLabel('Refraction').fill('0');
+  await page.waitForTimeout(150);
+  const clear = await canvasImage(canvas);
+  await page.getByLabel('Refraction').fill('1.6');
+  await expect.poll(() => canvasImage(canvas)).not.toBe(clear);
+  await page.getByRole('button', { name: 'Reset defaults' }).click();
+  await expect.poll(() => canvasImage(canvas)).toBe(initial);
+});
