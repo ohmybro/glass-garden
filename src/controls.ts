@@ -13,7 +13,7 @@ export function bindControls(settings: Settings, onChange: () => void) {
     pause.setAttribute('aria-label', settings.paused ? 'Resume motion' : 'Pause motion');
     pause.setAttribute('aria-pressed', String(settings.paused));
     pause.textContent = settings.paused ? '▷' : 'Ⅱ';
-    status.textContent = settings.paused ? 'STILL MOMENT' : 'MOVE TO EXPLORE';
+    status.textContent = settings.paused ? 'STILL MOMENT' : 'DRAG TO ROTATE';
     inputs.forEach(input => {
       const key = input.name as 'roughness' | 'refraction' | 'speed';
       input.value = String(settings[key]);

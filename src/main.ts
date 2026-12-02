@@ -23,6 +23,7 @@ document.body.innerHTML = `
         <div class="control"><label for="roughness">Roughness <output id="roughness-value" for="roughness">0.48</output></label><input id="roughness" name="roughness" type="range" min="0" max="1" step="0.01" value="0.48"></div>
         <div class="control"><label for="refraction">Refraction <output id="refraction-value" for="refraction">0.85</output></label><input id="refraction" name="refraction" type="range" min="0" max="2" step="0.01" value="0.85"></div>
         <div class="control"><label for="speed">Motion speed <output id="speed-value" for="speed">0.70</output></label><input id="speed" name="speed" type="range" min="0" max="2" step="0.01" value="0.7"></div>
+        <button class="reset" id="reset-view">Reset view <span aria-hidden="true">↺</span></button>
         <button class="reset" id="reset">Reset defaults <span aria-hidden="true">↺</span></button>
       </aside>
       <div class="stage-footer"><span id="motion-status">MOVE TO EXPLORE</span><button class="pause" id="pause" aria-label="Pause motion">Ⅱ</button></div>
@@ -33,7 +34,7 @@ document.body.innerHTML = `
 
 const canvas = document.querySelector<HTMLCanvasElement>('#garden')!;
 const settings = createSettings(matchMedia('(prefers-reduced-motion: reduce)').matches);
-const pointer = { x: 0, y: 0 };
+const pointer = { x: 0, y: 0, manual: false };
 const events = new AbortController();
 const options = { signal: events.signal };
 let scene: ReturnType<typeof createScene> | undefined;
@@ -64,16 +65,51 @@ try {
   showError('This garden needs WebGL 2. Enable hardware acceleration or open it in a modern browser, then Reload.');
 }
 
+let dragging: number | null = null;
+let lastX = 0, lastY = 0, dragStarted = false;
+const clamp = (value: number, limit: number) => Math.max(-limit, Math.min(limit, value));
 function move(event: PointerEvent) {
   const rect = canvas.getBoundingClientRect();
-  pointer.x = Math.max(-1, Math.min(1, ((event.clientX - rect.left) / rect.width - .5) * 2));
-  pointer.y = Math.max(-1, Math.min(1, -((event.clientY - rect.top) / rect.height - .5) * 2));
+  if (dragging === event.pointerId) {
+    if (!dragStarted) {
+      if (Math.hypot(event.clientX-lastX, event.clientY-lastY) < 3) return;
+      const current = scene?.beginDrag();
+      if (current) { pointer.x = current.x; pointer.y = current.y; }
+      pointer.manual = true; dragStarted = true;
+    }
+    const scale = 5 / Math.max(1, Math.min(rect.width, rect.height));
+    pointer.x = clamp(pointer.x + (event.clientX-lastX)*scale, 3.2);
+    pointer.y = clamp(pointer.y - (event.clientY-lastY)*scale, 2.2);
+    lastX = event.clientX; lastY = event.clientY;
+  } else if (dragging === null && !pointer.manual && event.pointerType === 'mouse') {
+    pointer.x = ((event.clientX-rect.left)/rect.width-.5)*.7;
+    pointer.y = -((event.clientY-rect.top)/rect.height-.5)*.7;
+  }
 }
 canvas.addEventListener('pointermove', move, options);
-canvas.addEventListener('pointerdown', event => { canvas.setPointerCapture(event.pointerId); move(event); }, options);
-canvas.addEventListener('pointerup', event => { canvas.releasePointerCapture(event.pointerId); pointer.x = 0; pointer.y = 0; }, options);
-canvas.addEventListener('pointerleave', () => { pointer.x = 0; pointer.y = 0; }, options);
-canvas.addEventListener('pointercancel', () => { pointer.x = 0; pointer.y = 0; }, options);
+canvas.addEventListener('pointerdown', event => {
+  if (dragging !== null || event.button !== 0) return;
+  dragging = event.pointerId; dragStarted = false;
+  lastX = event.clientX; lastY = event.clientY;
+  canvas.setPointerCapture(event.pointerId);
+}, options);
+function endDrag(event: PointerEvent) {
+  if (event.pointerId !== dragging) return;
+  dragging = null;
+  if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+}
+canvas.addEventListener('pointerup', endDrag, options);
+canvas.addEventListener('pointercancel', endDrag, options);
+canvas.addEventListener('lostpointercapture', endDrag, options);
+canvas.addEventListener('pointerleave', () => {
+  if (!pointer.manual) { pointer.x = 0; pointer.y = 0; }
+}, options);
+function resetView() {
+  pointer.x = 0; pointer.y = 0; pointer.manual = false;
+  scene?.resetView(); dirty = true;
+}
+document.querySelector('#reset-view')!.addEventListener('click', resetView, options);
+canvas.addEventListener('dblclick', resetView, options);
 const observer = new ResizeObserver(() => { scene?.resize(); dirty = true; });
 observer.observe(canvas);
 function tick(now: number) {

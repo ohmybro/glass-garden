@@ -12,7 +12,7 @@ export const background = /* glsl */ `
   vec2 cover(vec2 uv) {
     float imageAspect = 1600.0 / 1400.0;
     vec2 scale = vec2(min(1.0, uAspect / imageAspect), min(1.0, imageAspect / uAspect));
-    return (uv - 0.5) * scale * .92 + .5;
+    return (uv - 0.5) * scale * .72 + .5;
   }
   void main() {
     vec2 uv = vUv;
@@ -21,9 +21,9 @@ export const background = /* glsl */ `
     vec3 color = mix(vec3(.018, .064, .044), vec3(.77, .80, .65), windowLight);
     float haze = exp(-length((p - vec2(.20,.68)) * vec2(2.2,1.4)) * 2.3);
     color += haze * vec3(.20,.19,.12);
-    vec4 farLeaves = texture2D(uFar, p + uView * .025);
+    vec4 farLeaves = texture2D(uFar, p + uView * .018);
     color = mix(color, farLeaves.rgb * vec3(.63,.74,.58), farLeaves.a * .72);
-    vec4 nearLeaves = texture2D(uNear, p + uView * .055);
+    vec4 nearLeaves = texture2D(uNear, p + uView * .035);
     color = mix(color, nearLeaves.rgb * vec3(.80,.92,.68), nearLeaves.a * .92);
     color += vec3(.065,.085,.025) * exp(-length((p - vec2(.40,.25)) * vec2(3.,2.)) * 2.);
     // Authored layer distances: distant window, far vines, near leaves.
@@ -63,15 +63,17 @@ export const normalField = /* glsl */ `
     return distance;
   }
   float heightAt(vec2 p) {
-    vec2 rotated = mat2(.8,-.6,.6,.8) * p;
-    return pebble(p*138.)*.72 + noise(rotated*285.)*.19 + noise(p*510.)*.09;
+    vec2 warp = vec2(noise(p*23.), noise(p*23.+9.7))-.5;
+    vec2 q = p + warp*.009;
+    vec2 rotated = mat2(.8,-.6,.6,.8) * q;
+    return pebble(rotated*210.)*.25 + noise(q*320.)*.48 + noise(rotated*540.)*.27;
   }
   void main() {
     vec2 p = (vUv-.5)*vec2(uAspect,1.);
     float e = .0007;
     vec2 slope = vec2(heightAt(p+vec2(e,0.))-heightAt(p-vec2(e,0.)),
       heightAt(p+vec2(0.,e))-heightAt(p-vec2(0.,e)));
-    vec3 normal = normalize(vec3(-slope*1.25,1.));
+    vec3 normal = normalize(vec3(-slope*.58,1.));
     gl_FragColor = vec4(normal*.5+.5,1.);
   }
 `;
@@ -138,17 +140,17 @@ export const glass = /* glsl */ `
     vec2 wire = 1. - smoothstep(vec2(.025)-aa*.5,vec2(.025)+aa*.5,cell);
     float mesh = max(wire.x,wire.y);
     vec3 wireColor = vec3(.12,.17,.11);
-    transmitted = mix(transmitted,wireColor,mesh*.48);
+    transmitted = mix(transmitted,wireColor,mesh*.27);
 
-    vec3 V = normalize(vec3(uView*.28,1.5));
+    vec3 V = normalize(vec3(uView*.45,1.5));
     vec3 L = normalize(vec3(vec2(-.46,.39)+uView*vec2(.30,.16)-p,.85));
     vec3 H = normalize(L+V);
     float ndh = clamp(dot(N,H),0.,1.);
     float ndl = clamp(dot(N,L),0.,1.);
     float fresnel = .045 + .955*pow(1.-clamp(dot(V,H),0.,1.),5.);
-    float broad = distributionGGX(ndh,.38+uRoughness*.12);
-    float sharp = distributionGGX(ndh,.25+uRoughness*.08);
-    float specular = min((broad*.85+sharp*.15)*fresnel*ndl*1.15,1.0);
+    float broad = distributionGGX(ndh,.43+uRoughness*.12);
+    float sharp = distributionGGX(ndh,.34+uRoughness*.10);
+    float specular = min((broad*.96+sharp*.04)*fresnel*ndl*1.15,1.0);
     vec3 color = transmitted*(1.-fresnel) + vec3(.92,.95,.87)*specular;
     float edge = 1.-smoothstep(.32,.90,length((uv-.5)*vec2(1.,.85)));
     color *= .86+.14*edge;

@@ -1,6 +1,8 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { createHash } from 'node:crypto';
 
-const canvasImage = (canvas: Locator) => canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL());
+const canvasImage = async (canvas: Locator) => createHash('sha256')
+  .update(await canvas.evaluate(element => (element as HTMLCanvasElement).toDataURL())).digest('hex');
 
 test('renders a textured garden without shader or runtime errors', async ({ page }) => {
   const errors: string[] = [];
@@ -125,4 +127,43 @@ test('refraction works at zero roughness and reset restores a fixed paused mater
   await expect.poll(() => canvasImage(canvas)).not.toBe(clear);
   await page.getByRole('button', { name: 'Reset defaults' }).click();
   await expect.poll(() => canvasImage(canvas)).toBe(initial);
+});
+
+test('drag holds its angle after release and reset view restores the front', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const canvas = page.locator('canvas');
+  await expect(canvas).toHaveAttribute('data-ready', 'true');
+  const front = await canvasImage(canvas);
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  await page.getByLabel('Motion speed').fill('0');
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  await page.getByRole('button', { name: 'Resume motion' }).click();
+  await page.mouse.move(500, 400);
+  await page.mouse.down();
+  await page.mouse.move(950, 570, { steps: 10 });
+  await page.mouse.up();
+  await page.mouse.move(10, 10);
+  await page.waitForTimeout(1600);
+  await page.getByRole('button', { name: 'Pause motion' }).click();
+  expect(await canvasImage(canvas)).not.toBe(front);
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  await page.getByRole('button', { name: 'Reset view', exact: true }).click();
+  await expect.poll(() => canvasImage(canvas)).toBe(front);
+});
+
+test('a stationary click does not snap the current view or start a drag', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('canvas')).toHaveAttribute('data-ready', 'true');
+  await page.waitForTimeout(600);
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  await page.getByLabel('Motion speed').fill('0');
+  await page.getByRole('button', { name: 'Material settings' }).click();
+  const canvas = page.locator('canvas');
+  await canvas.hover();
+  await page.waitForTimeout(1200);
+  const before = await canvasImage(canvas);
+  await page.mouse.down(); await page.mouse.up();
+  await page.waitForTimeout(300);
+  expect(await canvasImage(canvas)).toBe(before);
 });

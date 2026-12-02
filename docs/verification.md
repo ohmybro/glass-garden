@@ -36,3 +36,13 @@ Physical-device frame rates and Safari/Firefox behavior have not been measured. 
 The Bilibili video review is documented in [wired glass notes](research/2026-12-01-wired-glass.md). After implementing depth-weighted blur levels, cached smooth-Voronoi normals, GGX/Schlick highlights and refracted wire coordinates, the production build and **8/8** browser tests passed. The additional test confirms refraction still affects pixels at zero roughness and resetting restores the identical paused material.
 
 Independent source review caught anisotropic blur caused by downsampling both axes before the vertical pass. The horizontal intermediate now preserves the input height, so each pass reduces only its filtered axis and both kernels use equal source-pixel footprints. Fresnel and GGX cosines are clamped to their valid ranges. Desktop and mobile images were reinspected after these corrections; the README preview was refreshed. Real-GPU performance and cross-browser portability are still unmeasured.
+
+## Visual feedback update — 2026-12-02
+
+Larger, fewer leaves replace the dense small-leaf pattern. Asymmetric pointed silhouettes, curved veins, softer color gradients and subtle mottling make the procedural foliage less uniform. The glass normal field now emphasizes fine domain-warped noise over repeated cells; a wider highlight lobe and reduced sharp-lobe contribution soften the bright patch.
+
+Dragging now accumulates a wider bounded view offset and holds it after release, disabling automatic drift until Reset view or a double-click. A three-pixel drag threshold keeps a stationary click from changing camera mode. A drag begins from the currently rendered angle to avoid a jump when leaving automatic motion. Pause still freezes the scene; Reset view also works while paused.
+
+Desktop (1440 × 1000) and phone (390 × 844) screenshots were inspected. Two added browser regressions cover holding/resetting the drag angle and avoiding stationary-click jumps. The test preview now always starts a fresh build instead of reusing a possibly stale server. Browser pixel comparisons use SHA-256 digests to keep failure reports readable.
+
+Final validation: production build plus all **10/10** browser tests passed. A separate source review identified the auto-to-manual jump; the new stationary-click regression was observed failing before correction and passing afterward. Screenshot checks remain visual judgments, and the foliage remains procedurally drawn rather than photographic.

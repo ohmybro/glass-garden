@@ -26,7 +26,8 @@ The generated `dist/` directory can be hosted on a static web server. No API key
 
 ## Interaction
 
-- Move the pointer over the garden, or drag on a touch screen, to shift the view and light.
+- Move the pointer for a subtle preview, or drag with a mouse/finger to explore a wider range. Dragging holds the chosen angle after release and stops automatic orbiting. Drag again to continue adjusting.
+- Use **Reset view** in settings or double-click the garden to return to the front and restore automatic motion (unless paused).
 - The top-right settings button opens roughness, refraction, and motion-speed sliders.
 - The bottom-right button freezes/resumes the entire scene. Material sliders still work while paused.
 - Set motion speed to zero for pointer-only movement. `Escape` closes settings.
@@ -36,7 +37,7 @@ The generated `dist/` directory can be hosted on a static web server. No API key
 
 `src/garden.ts` draws deterministic, layered leaves and stems into Canvas2D textures. `src/scene.ts` encodes authored foliage-layer distance in the backdrop alpha channel and constructs three downsampled, separable Gaussian blur levels. The glass pass interpolates adjacent levels by distance and roughness, keeping nearer leaves clearer.
 
-`src/shaders.ts` combines smooth Voronoi embossing with multiscale value noise, a cached surface-normal texture, restrained chromatic refraction, GGX highlights with Schlick Fresnel, and an antialiased wire mesh sampled at a shallower refracted depth. The normal texture is rebuilt only on initialization or resize. Motion changes view/light position rather than animating the glass surface. Roughness controls diffusion and highlight width independently of refraction strength.
+`src/shaders.ts` combines subtle domain-warped Voronoi embossing with multiscale value noise, a cached surface-normal texture, restrained chromatic refraction, GGX highlights with Schlick Fresnel, and an antialiased wire mesh sampled at a shallower refracted depth. The normal texture is rebuilt only on initialization or resize. Motion changes view/light position rather than animating the glass surface. Roughness controls diffusion and highlight width independently of refraction strength.
 
 These refinements were informed by [热门Shader解析01｜夹丝磨砂玻璃](https://www.bilibili.com/video/BV1Z918z2EwR/). See the [timestamped review and implementation notes](docs/research/2026-12-01-wired-glass.md).
 

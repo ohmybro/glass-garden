@@ -54,11 +54,13 @@ export function createScene(canvas: HTMLCanvasElement) {
     glassMaterial.uniforms.uResolution.value.set(canvas.width, canvas.height);
     normalDirty = true;
   }
-  function update(dt: number, settings: Settings, pointer: { x: number; y: number }) {
+  function update(dt: number, settings: Settings, pointer: { x: number; y: number; manual: boolean }) {
     if (!settings.paused) {
       elapsed += dt * settings.speed;
-      smoothPointer.lerp(targetPointer.set(pointer.x, pointer.y), 1 - Math.exp(-dt * 5));
-      view.set(Math.sin(elapsed * .25) * .48 + smoothPointer.x * .65, Math.sin(elapsed * .18) * .22 + smoothPointer.y * .5);
+      smoothPointer.lerp(targetPointer.set(pointer.x, pointer.y), 1 - Math.exp(-dt * 10));
+      if (smoothPointer.distanceToSquared(targetPointer) < .000001) smoothPointer.copy(targetPointer);
+      view.set((pointer.manual ? 0 : Math.sin(elapsed * .25) * .48) + smoothPointer.x,
+        (pointer.manual ? 0 : Math.sin(elapsed * .18) * .22) + smoothPointer.y);
     }
     if (normalDirty) { renderPass(normalMaterial, normals); normalDirty = false; }
     renderPass(backdropMaterial, target);
@@ -78,7 +80,7 @@ export function createScene(canvas: HTMLCanvasElement) {
     canvas.dataset.ready = 'true';
   }
   resize();
-  return { update, resize, dispose() {
+  return { update, resize, beginDrag() { smoothPointer.copy(view); return { x: view.x, y: view.y }; }, resetView() { elapsed = 0; smoothPointer.set(0, 0); view.set(0, 0); }, dispose() {
     geometry.dispose(); backdropMaterial.dispose(); normalMaterial.dispose(); blurMaterial.dispose(); glassMaterial.dispose();
     far.dispose(); near.dispose(); target.dispose(); normals.dispose();
     levels.forEach(level => { level.horizontal.dispose(); level.vertical.dispose(); });
